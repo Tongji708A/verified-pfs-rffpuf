@@ -1,0 +1,57 @@
+{
+  "target_paper": "arXiv:2512.21827v1 (RFFPUF-IoD, Chen, Zheng, Zhang, Shen, Chang)",
+  "trials": 1000,
+  "chained_sessions_per_trial": 10,
+  "baseline_rffpuf_iod": {
+    "honest_ideal_ber0_accept": 1000,
+    "atk1a_skG_retro_all10_pfs_break": 1000,
+    "atk1b_state_capture_all_future_pcs_break": 1000,
+    "atk2a_1pkt_m2_drop_permanent_dos": 1000,
+    "atk2b_honest_d2g_late_joiner_self_brick": 1000,
+    "atk2c_published_fig7b_d2gA_honest_success": 0,
+    "atk3_overshadow_all_peer_sBA_theft": 1000
+  },
+  "repaired_pfs_rffpuf": {
+    "honest_ber1pct_accept": 1000,
+    "atk1_retro_pfs_leak": 0,
+    "atk2a_desync_after_m2_drop": 0,
+    "atk2b_late_joiner_multi_peer_ok": 1000,
+    "atk3_overshadow_enroll_accept": 0,
+    "ota_enroll_ms": 0.909,
+    "token_x25519_d2d_ms": 1.0458,
+    "fast_ratchet_x25519_d2d_ms": 0.2288
+  },
+  "puf_ber_sweep": [
+    {
+      "ber_pct": 0.0,
+      "baseline_succ_pct": 100.0,
+      "repaired_succ_pct": 100.0
+    },
+    {
+      "ber_pct": 0.5,
+      "baseline_succ_pct": 6.2,
+      "repaired_succ_pct": 100.0
+    },
+    {
+      "ber_pct": 1.0,
+      "baseline_succ_pct": 0.6,
+      "repaired_succ_pct": 99.8
+    },
+    {
+      "ber_pct": 1.5,
+      "baseline_succ_pct": 0.0,
+      "repaired_succ_pct": 99.8
+    },
+    {
+      "ber_pct": 2.0,
+      "baseline_succ_pct": 0.0,
+      "repaired_succ_pct": 97.6
+    },
+    {
+      "ber_pct": 3.0,
+      "baseline_succ_pct": 0.0,
+      "repaired_succ_pct": 95.2
+    }
+  ],
+  "environment": "Single-core native C11 benchmark (clang 22.1.4 -O3)"
+}

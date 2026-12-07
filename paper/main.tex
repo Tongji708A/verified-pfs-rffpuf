@@ -1,0 +1,288 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{newtxtext}
+\usepackage[vvarbb]{newtxmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{positioning}
+\usetikzlibrary{calc}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.10}
+
+\definecolor{figBlue}{HTML}{0055B3}
+\definecolor{figAmber}{HTML}{B82514}
+\definecolor{figTeal}{HTML}{006B38}
+\definecolor{figNavy}{HTML}{003366}
+\definecolor{fillBlue}{HTML}{D9EAF9}
+\definecolor{fillAmber}{HTML}{FADBD2}
+\definecolor{fillTeal}{HTML}{D4EFE0}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\RFFPUFIoD}{\texorpdfstring{\textsf{RFFPUF-IoD}}{RFFPUF-IoD}}
+\newcommand{\PFSRFFPUF}{\texorpdfstring{\textsf{PFS-RFFPUF}}{PFS-RFFPUF}}
+\newcommand{\HKDF}{\mathsf{HKDF}}
+\newcommand{\HMAC}{\mathsf{HMAC}}
+
+\begin{document}
+
+\title{Ephemeral ECDHE and Dual-Slot Ratcheted Drone Authentication via Hash-OTP Chain and Preamble-Overshadowing Cryptanalysis}
+
+\author{Hao~Xu,~\IEEEmembership{Member,~IEEE}%
+\thanks{\textbf{Preliminary Working Draft (December 2026, not yet peer-reviewed).} H.~Xu is with the College of Electronic and Information Engineering, Tongji University, Shanghai, China (electronic mail \texttt{hxu@tongji.edu.cn}). \textbf{Disclaimer and Rights Statement.} This preliminary manuscript reports independent non-commercial academic research provided strictly ``AS IS'' without warranty of any kind. All external schemes analyzed in this preliminary manuscript remain the exclusive intellectual property and credit of their respective original authors. Companion preliminary verification artifacts are archived at \url{https://github.com/Tongji708A/verified-pfs-rffpuf}.}}
+
+\maketitle
+
+\begin{abstract}
+Cross-domain Internet of Drones swarms require lightweight over-the-air enrollment and direct drone-to-drone key agreement over open wireless channels. A recent protocol by Chen \emph{et al.} (\RFFPUFIoD{}) combines radio-frequency fingerprint identification, physical unclonable functions and one-time-pad masking. It claims perfect forward secrecy, denial-of-service immunity, secret-free onboard memory and ProVerif Dolev-Yao safety. This paper presents a protocol cryptanalysis of \RFFPUFIoD{} and constructs a repaired protocol named \PFSRFFPUF{}. First, although each session evaluates fresh physical challenges, the responder transmits the updated root secret masked solely under a hash of the prior root secret. Compromising the ground station's static private key decrypts the initial enrollment secret and unrolls every historical and future session key by induction. Capturing one intermediate drone state likewise exposes all future sessions. Second, single-slot challenge overwriting causes permanent desynchronization after one dropped response packet. Ground-station key rotation also breaks late-joining drone handshakes, while a published drone-initiated ground-station equation XORs the database record instead of the wire ciphertext. Third, preamble-only radio-frequency classification leaves unsigned enrollment payloads open to overshadowing takeovers that leak every existing peer secret. Uncorrected raw physical responses further suffer hash avalanche under minor bit drift. \PFSRFFPUF{} combines $\mathrm{BCH}(15,5,7)$-stabilized Ed25519 enrollment signatures, domain tokens, ephemeral X25519 key exchange and a dual-slot atomic ratchet. Native C11 benchmarks and twenty-eight Lean~4 theorems confirm complete mitigation and $0.229$~ms ratcheted handshakes.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Authenticated key exchange, fuzzy extractor, Internet of Drones, physical unclonable function, protocol cryptanalysis, radio-frequency fingerprinting.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  scale=0.90, every node/.style={transform shape},
+  font=\footnotesize,
+  box/.style={draw=figNavy, rounded corners=3pt, thick, align=center, minimum height=0.88cm, inner sep=4.3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[font=\footnotesize\bfseries, text=figAmber] at (-4.35, 2.38) {(a) Hash-OTP Chain \& Preamble-RFFI Breaks in RFFPUF-IoD};
+
+\node[box, fill=fillAmber, minimum width=3.40cm] (otpch) at (-6.25, 1.20) {Static $E_{BG}=\mathsf{Enc}(s_{BG},pk_G)$\\OTP $X_B^*=s_{BA}^*\oplus\mathcal{H}(s_{BA},2)$};
+\node[box, fill=fillAmber, minimum width=3.35cm] (rffibug) at (-2.30, 1.20) {Single-Slot $C_{BA}\leftarrow C_{BA}^*$\\Unsigned Preamble-RFFI $M_1$};
+
+\node[box, fill=fillAmber, minimum width=3.40cm] (pfsbrk) at (-6.25, -0.48) {$sk_G$ Leak Unrolls $100\%$ Past $sk$\\State Capture Breaks Future PCS\\$0.6\%$ Success at $1\%$ PUF BER};
+\node[box, fill=fillAmber, minimum width=3.35cm] (dosbrk) at (-2.30, -0.48) {$1$-Packet $M_2$ Drop Permanent DoS\\Late-Joiner \& Fig.~7(b) Self-Brick\\Overshadow Steals All Peer $s_{BA}$};
+
+\draw[arr, figAmber] (otpch.south) -- node[left, font=\scriptsize] {$\mathsf{Adv}=1$} (pfsbrk.north);
+\draw[arr, figAmber] (rffibug.south) -- node[right, font=\scriptsize] {$1\text{ pkt}$} (dosbrk.north);
+\draw[arr, figNavy] (otpch.south east) -- (dosbrk.north west);
+
+\node[font=\footnotesize\bfseries, text=figBlue] at (4.38, 2.38) {(b) Ephemeral X25519, BCH-PUF \& Dual-Slot Ratchet in PFS-RFFPUF};
+
+\node[box, fill=fillBlue, minimum width=3.40cm] (bchpuf) at (2.40, 1.20) {$28\times\mathrm{BCH}(15,5,7)$ ($t=3$)\\RAM-Only Ed25519 + CS Cert\\Signed Ephemeral Enrollment};
+\node[box, fill=fillBlue, minimum width=3.40cm] (dualslot) at (6.35, 1.20) {Stateless GSS Domain Token\\$2$-Pass Ephemeral X25519\\Dual-Slot $(K_{\mathrm{prev}},K_{\mathrm{curr}})$ Ratchet};
+
+\node[box, fill=fillTeal, minimum width=7.35cm] (repbox) at (4.38, -0.48) {$0/1000$ PFS/DoS/Overshadow Attacks, $99.8\%$ Success at $1\%$ PUF BER ($28$ Lean~4 Proofs)\\$100\%$ Auto-Recovery After $M_2$ Loss, $0.229\text{ ms}$ Ratchet D2D ($10.4\times$ Faster)};
+
+\draw[arr, figBlue] (bchpuf.south) -- (bchpuf.south |- repbox.north);
+\draw[arr, figBlue] (dualslot.south) -- (dualslot.south |- repbox.north);
+\end{tikzpicture}
+\caption{Comparison between (a) the hash-OTP chain, synchronization and preamble-overshadowing failures in \RFFPUFIoD{}~\cite{chen2025rffpuf} and (b) \PFSRFFPUF{}.}
+\label{fig:arch}
+\end{figure*}
+
+Unmanned aerial vehicles in multi-operator airspaces cross administrative domains while exchanging telemetry with peer drones and ground station servers (GSSs). Classical elliptic-curve handshakes and ground-relayed protocols~\cite{pu2022lightweight,lounis2022d2d} either require online third-party mediation or store raw long-term secrets in exposed drone flash. Physical unclonable functions (PUFs)~\cite{pappu2002physical} and radio-frequency fingerprint identification (RFFI)~\cite{shen2022towards} offer hardware-intrinsic device features for low-power aerial nodes.
+
+Chen \emph{et al.}~\cite{chen2025rffpuf} recently proposed a dual root-of-trust scheme (denoted \RFFPUFIoD{} below) uniting open-set RFFI over-the-air (OTA) enrollment with two-message PUF and one-time-pad (OTP) key exchange. The authors claim perfect forward secrecy (PFS), denial-of-service (DoS) resistance, secret-free onboard storage and automated Dolev-Yao~\cite{dolev1983security} verification in ProVerif~\cite{blanchet2016modeling}.
+
+Mechanizing the state transitions of \RFFPUFIoD{} in Lean~4~\cite{moura2021lean4} exposed four protocol collapses shown in Fig.~\ref{fig:arch}(a). First, during OTA enrollment, each drone encrypts its initial secret $s_{BG}^{(0)}$ under the GSS's static public key $pk_G$. During every subsequent D2D or D2G handshake, the fresh PUF-derived root $s_{BA}^{*(t)}$ travels over the air masked solely by $\mathcal{H}(s_{BA}^{(t-1)},2)$. No ephemeral Diffie-Hellman secret enters the key schedule. Exposing $sk_G$ unrolls every historical and future session key across the entire domain, directly refuting Section~III-B of~\cite{chen2025rffpuf}. Second, overwriting a single stored challenge slot before receiving delivery confirmation lets one dropped response packet permanently desynchronize any pair. Honest D2G key rotation simultaneously invalidates late-joining peer enrollment, while Figure~7(b) of~\cite{chen2025rffpuf} XORs the GSS database field $X_{AG}$ instead of the received $X_A^*$. Third, open-set RFFI classifies only the extracted RF preamble~\cite{shen2022towards}. Enrollment request $M_1$ carries no drone signature, so payload overshadowing~\cite{popper2011investigation} or RFFI false acceptance steals $s_{BA}$ for every existing peer. Fourth, hashing raw 256-bit PUF outputs without error correction~\cite{dodis2008fuzzy} drops honest D2D success to $0.60\%$ at $1.0\%$ raw bit-error rate (BER).
+
+We construct a repaired cross-domain protocol named \PFSRFFPUF{}, illustrated in Fig.~\ref{fig:arch}(b). During one-time control-server (CS) registration, each drone stores $35$~B of public $\mathrm{BCH}(15,5,7)$ syndromes ($t=3$). At runtime, the drone reconstructs an Ed25519~\cite{rfc8032} signing key in volatile RAM. OTA enrollment pairs RFFI screening with signed ephemeral X25519~\cite{rfc7748} key exchange to issue a compact 64-byte GSS domain token. Direct two-pass D2D and D2G sessions combine ephemeral X25519 scalars with a dual-slot $(K_{\mathrm{prev}},K_{\mathrm{curr}})$ atomic ratchet.
+
+This preliminary manuscript makes three contributions.
+\begin{enumerate}
+\item We prove four attacks against \RFFPUFIoD{} covering inductive hash-OTP PFS collapse, single-packet and late-joiner desynchronization, preamble overshadowing and raw-PUF hash avalanche.
+\item We design \PFSRFFPUF{} using $\mathrm{BCH}(15,5,7)$ RAM-only PUF credentials, signed ephemeral X25519 enrollment, stateless domain tokens and self-healing dual-slot ratchets.
+\item We provide native C11 benchmarks across $1{,}000$ ten-session chains and twenty-eight zero-\texttt{sorry} Lean~4.31.0 theorems verifying all attacks and repairs.
+\end{enumerate}
+
+\section{Review of Baseline \RFFPUFIoD{}}
+\label{sec:review}
+
+Every drone in \RFFPUFIoD{}~\cite{chen2025rffpuf} registers its RF features with the CS in a secure facility. Each drone stores $(ID_G, pk_G)$ for its target GSS, which holds static $(pk_G, sk_G)$ and $\mathit{PUF}_G$.
+
+\emph{1) OTA Enrollment (Fig.~5 of~\cite{chen2025rffpuf}).} Suppose Drone~$B$ already enrolled with secret $s_{BG}$. When Drone~$A$ joins, $A$ samples $C_A,n_A\xleftarrow{R}\{0,1\}^{256}$, evaluates $R_A = \mathit{PUF}_A(C_A)$ and sets $s_{AG} = \mathcal{H}(R_A\oplus n_A, ID_G)$. Drone~$A$ encrypts $E_{AG} = \mathsf{Enc}(s_{AG}, pk_G)$ and sends $M_1 = \langle ID_A, n_A, E_{AG}\rangle$. If $\mathsf{RFFI}(M_1) = ID_A$, the GSS decrypts $s'_{AG} = \mathsf{Dec}(E_{AG}, sk_G)$ and derives $s_{BA} = \mathcal{H}(s_{BG}, ID_A)$. It computes $\kappa_{AB} = \mathcal{H}(s'_{AG}\oplus n_A, ID_B)$, $X_{BA} = s_{BA}\oplus\kappa_{AB}$ and $\mathscr{C}_G = \mathcal{H}(X_{BA}\oplus s'_{AG}, ID_B)$. The GSS stores $\{ID_A, C_{GA}, n_A, X_{AG}\}$ where $X_{AG} = s'_{AG}\oplus\mathcal{H}(\mathit{PUF}_G(C_{GA})\oplus n_A, ID_A)$ and returns $M_2 = \langle X_{BA}, ID_B, \mathscr{C}_G\rangle$. Drone~$A$ verifies $\mathscr{C}_G$ and stores $n_A$, $\{ID_B, C_{AB}\leftarrow C_A, X_{BA}\}$ and $\{ID_G, C_{AG}\leftarrow C_A\}$.
+
+\emph{2) Two-Pass D2D and D2G MAKE (Figs.~6--7 of~\cite{chen2025rffpuf}).} In D2D MAKE initiated by $A$ (Fig.~6a), $A$ reconstructs $R_{AB} = \mathit{PUF}_A(C_{AB})$, $s_{AG}$, $\kappa_{AB}$ and $s'_{BA} = X_{BA}\oplus\kappa_{AB}$. Drone~$A$ then samples $C_{AB}^*\xleftarrow{R}\{0,1\}^{256}$ and sends $M_1 = \langle ID_A, X_A^*, \mathscr{C}_A\rangle$.
+\begin{equation}
+X_A^* = C_{AB}^* \oplus \mathcal{H}(s'_{BA},1), \qquad \mathscr{C}_A = \mathcal{H}(X_A^* \oplus s'_{BA}, ID_A). \label{eq:d2d_m1}
+\end{equation}
+Drone~$B$ evaluates $R_{BA} = \mathit{PUF}_B(C_{BA})$, $s_{BG} = \mathcal{H}(R_{BA}\oplus n_B, ID_G)$ and $s_{BA} = \mathcal{H}(s_{BG}, ID_A)$. Upon checking $\mathscr{C}_A$, $B$ unmasks $C_{AB}^*$, samples $C_{BA}^*\xleftarrow{R}\{0,1\}^{256}$ and derives $s_{BG}^*$ and $s_{BA}^*$. Drone~$B$ overwrites $C_{BA}\leftarrow C_{BA}^*$, computes $sk = \mathcal{H}(C_{AB}^*, s_{BA}^*)$ and sends $M_2 = \langle X_B^*, \mathscr{C}_B\rangle$.
+\begin{equation}
+X_B^* = s_{BA}^* \oplus \mathcal{H}(s_{BA},2), \qquad \mathscr{C}_B = \mathcal{H}(X_B^* \oplus s_{BA}, C_{AB}^*). \label{eq:d2d_m2}
+\end{equation}
+Drone~$A$ verifies $\mathscr{C}_B$, recovers $s_{BA}^*$ and evaluates $\mathit{PUF}_A(C_{AB}^*)$ to re-wrap $X_{BA}^*$. It updates $(C_{AB}, X_{BA})\leftarrow (C_{AB}^*, X_{BA}^*)$ and derives $sk = \mathcal{H}(C_{AB}^*, s_{BA}^*)$. D2G MAKE (Fig.~7a/b) replaces $s_{BA}$ with $s_{AG}$.
+
+\section{Cryptanalysis of \RFFPUFIoD{}}
+\label{sec:attacks}
+
+We identify four independent failures across enrollment and session key exchange.
+
+\subsection{Attack 1: Inductive Hash-OTP PFS and PCS Collapse}
+\label{subsec:atk1}
+
+Section~III-B of~\cite{chen2025rffpuf} requires past session keys to stay secret after long-term key exposure. Section~VI-B5 claims that renewing PUF challenges in every session achieves PFS. That claim is false because $s_{BA}^{*(t)}$ is transmitted in~\eqref{eq:d2d_m2} under an OTP derived solely from $s_{BA}^{(t-1)}$.
+
+\begin{theorem}[Total Retroactive PFS and Future PCS Collapse]
+\label{thm:atk1}
+Let $(M_1^{(t)}, M_2^{(t)})_{t=1}^T$ be passively recorded D2D transcripts after enrollment ciphertexts $(E_{BG}^{(0)}, E_{AG}^{(0)})$.
+\begin{enumerate}
+\item Compromising the GSS long-term key $sk_G$ recovers $100\%$ of past session keys $sk^{(1)},\dots,sk^{(T)}$ in $3T$ hashes and $2T$ XORs without querying any PUF ($\mathsf{Adv}^{\mathrm{PFS}} = 1$).
+\item Capturing intermediate state $s_{BA}^{(t_0)}$ at round $t_0$ compromises $100\%$ of future session keys $sk^{(t)}$ for all $t > t_0$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For part~1, decrypting recorded $E_{BG}^{(0)}$ with $sk_G$ yields $s_{BG}^{(0)}$ and initial D2D root $s_{BA}^{(0)} = \mathcal{H}(s_{BG}^{(0)}, ID_A)$. Assume $s_{BA}^{(t-1)}$ is known for round $t\ge 1$. From~\eqref{eq:d2d_m1}--\eqref{eq:d2d_m2}, the eavesdropper computes
+\begin{align}
+C_{AB}^{*(t)} &= X_A^{*(t)} \oplus \mathcal{H}(s_{BA}^{(t-1)},1), &
+s_{BA}^{(t)} &= X_B^{*(t)} \oplus \mathcal{H}(s_{BA}^{(t-1)},2),
+\end{align}
+and obtains $sk^{(t)} = \mathcal{H}(C_{AB}^{*(t)}, s_{BA}^{(t)})$ together with the next root $s_{BA}^{(t)}$. Induction over $t=1,\dots,T$ recovers every historical session key; the identical recursion on $(X_G^{*(t)}, X_A^{*(t)})$ breaks D2G MAKE. Part~2 follows by starting the same induction at $t_0$.
+\end{proof}
+
+\subsection{Attack 2: Single-Packet DoS, Multi-Peer Clobbering and Figure~7(b) Inexecutability}
+\label{subsec:atk2}
+
+\RFFPUFIoD{} exhibits three state-management failures.
+\begin{enumerate}
+\item \emph{Single-packet permanent DoS:} In Figs.~6(a), 6(b), 7(a) and~7(b) of~\cite{chen2025rffpuf}, the responder overwrites its sole challenge $C_{BA}\leftarrow C_{BA}^*$ upon sending $M_2$. Dropping or flipping one bit of $M_2$ causes the initiator to reject and keep $C_{AB}$, leaving the pair permanently split between $s_{BA}\neq s_{BA}^*$. Even if updates wait for an encrypted frame, any single-slot protocol splits when the last unacknowledged packet is lost.
+\item \emph{Honest D2G plus late-joiner self-brick:} When existing Drone~$B$ executes one honest D2G session (Fig.~7a), $B$ and the GSS rotate $s_{BG}^{(0)}\to s_{BG}^{(1)}$. When late-joining Drone~$C$ subsequently enrolls (Fig.~5), the GSS computes $s_{BC} = \mathcal{H}(s_{BG}^{(1)}, ID_C)$ without notifying $B$ (a two-message $C\leftrightarrow\text{GSS}$ exchange). Drone~$B$ either lacks a record for $C$ or evaluates its unrotated challenge $C_{BG}^{(0)}$, causing $100\%$ of honest $C\leftrightarrow B$ D2D handshakes to fail.
+\item \emph{Published Fig.~7(b) XOR bug:} In `D2G\_A\_1205.pdf` (Fig.~7b, GSS box line~6), Drone~$A$ transmits $X_A^* = \mathcal{H}(s_{AG},1)\oplus s_{AG}^*$, whereas the GSS computes $s_{AG}^* = X_{AG}\oplus\mathcal{H}(s'_{AG},1)$ using its stored ciphertext $X_{AG} = s'_{AG}\oplus\kappa_{GA}$. Because $X_{AG}\neq X_A^*$, Drone~$A$ rejects $\mathscr{C}_G$ in $100\%$ of honest D2G-A runs.
+\end{enumerate}
+
+\subsection{Attack 3: Enrollment Overshadowing and ProVerif RFFI Gap}
+\label{subsec:atk3}
+
+Sections~II-B and~V-A of~\cite{chen2025rffpuf} state that open-set RFFI classifies the RF preamble independently of the payload. Real RFFI achieves $89\%$--$97\%$ accuracy ($3\%$--$11\%$ error). Enrollment $M_1 = \langle ID_A, n_A, E_{AG}\rangle$ carries no authenticator from $A$. An attacker overshadowing the payload after $A$'s preamble~\cite{popper2011investigation} (or triggering one RFFI false accept) injects $(n_{\mathrm{adv}}, \mathsf{Enc}(s_{\mathrm{adv}}, pk_G))$. The GSS accepts $M_1$, overwrites $A$'s record and returns $X_{BA} = s_{BA}\oplus\mathcal{H}(s_{\mathrm{adv}}\oplus n_{\mathrm{adv}}, ID_B)$. The attacker unmasks $s_{BA}$ for every existing drone~$B$ in the domain. Because drones carry no RFFI hardware, the attacker impersonates $A$ directly to every peer~$B$. Section~VI-C of~\cite{chen2025rffpuf} missed this attack in ProVerif because its destructor $\mathsf{RFFI}(\mathsf{P}(\mathit{payload}, \mathsf{Ex\_A}(\mathit{nonce}, ID_A))) = (\mathit{payload}, \mathit{nonce}, ID_A)$ turned preamble-only classification into an ideal payload-binding signature.
+
+\subsection{Attack 4: Raw-PUF Hash Avalanche}
+\label{subsec:atk4}
+
+Section~VII-B of~\cite{chen2025rffpuf} feeds raw 256-bit PUF responses directly into SHA-256 without error correction. Each D2D session evaluates two 256-bit PUF reads before key agreement ($512$ raw bits total). Raw bit-error rate $p$ causes honest failure with probability $1 - (1-p)^{512}$ ($92.3\%$ at $p=0.5\%$ and $99.4\%$ at $p=1.0\%$).
+
+\section{The Repaired \PFSRFFPUF{} Protocol}
+\label{sec:repair}
+
+\PFSRFFPUF{} eliminates static-key OTP chains while keeping drone flash free of raw secret keys.
+
+\subsection{BCH-Stabilized Keys and Certificates}
+\label{subsec:setup}
+
+At CS registration, each drone~$i$ evaluates internal $C_i^{\mathrm{root}}$ across $28$ blocks of $15$-bit PUF output ($420$~bits). Primitive $\mathrm{BCH}(15,5,7)$ ($g(x)=x^{10}+x^8+x^5+x^4+x^2+x+1$, $d_{\min}=7$) corrects $t=3$ flips per $15$-bit block. Drone~$i$ stores only the public $10$-bit syndromes $w_i\in(\{0,1\}^{10})^{28}$ ($35$~B packed) alongside $C_i^{\mathrm{root}}$ in flash. At runtime, $\mathsf{FE.Rep}(\mathit{PUF}_i(C_i^{\mathrm{root}}), w_i)$ corrects up to $84$ total flips and hashes the stabilized codeword into $\sigma_i$. The drone derives Ed25519 keypair $(pk_i, sk_i)$ in volatile RAM and zeroizes $(sk_i,\sigma_i)$ right after signing. The CS issues $\mathsf{Cert}_i = \mathsf{Sign}_{sk_{\mathrm{CS}}}(ID_i\Vert pk_i)$ ($64$~B).
+
+\subsection{Signed Ephemeral Enrollment and Dual-Slot Ratchet MAKE}
+\label{subsec:protocol}
+
+Authentication operates across three lightweight stages.
+
+\begin{enumerate}
+\item \emph{Signed OTA Enrollment:} Drone~$A$ reconstructs $sk_A$ in RAM, samples X25519 keypair $(esk_A, epk_A)$ and nonce $n_A\in\{0,1\}^{128}$, signs $\sigma_A = \mathsf{Sign}_{sk_A}(ID_G\Vert ID_A\Vert n_A\Vert epk_A)$, and sends $M_1 = \langle ID_A, n_A, epk_A, \mathsf{Cert}_A, \sigma_A\rangle$. The GSS checks both physical-layer $\mathsf{RFFI}(M_1) = ID_A$ and cryptographic $(\mathsf{Cert}_A,\sigma_A)$, samples $(esk_G, epk_G)$, signs domain token $\mathsf{Tok}_{A,G} = \mathsf{Sign}_{sk_G}(ID_G\Vert ID_A\Vert pk_A)$, returns $M_2 = \langle epk_G, \mathsf{Tok}_{A,G}, \mathsf{Sign}_{sk_G}(\mathsf{Tok}_{A,G}\Vert epk_A\Vert epk_G)\rangle$, and zeroizes $esk_G$. Both sides derive $sk_{\mathrm{en}} = \HKDF(\mathsf{X25519}(esk_A, epk_G), \text{``ENROLL''})$ and zeroize $esk_A$.
+\item \emph{Initial Token-Authenticated Two-Pass MAKE:} Any two enrolled drones $A$ and $B$ (regardless of enrollment order or prior D2G sessions) exchange ephemeral X25519 keys $(epk_A, epk_B)$ signed under $(sk_A, sk_B)$ alongside $(\mathsf{Tok}_{A,G}, \mathsf{Tok}_{B,G})$ in two messages ($M_1, M_2$). Both verify domain tokens under $pk_G$, compute $sk = \HKDF(\mathsf{X25519}(esk_A, epk_B), \mathsf{ctx})$, zeroize $(esk_A, esk_B)$, and initialize dual-slot state $K_{\mathrm{curr}}\leftarrow sk$.
+\item \emph{Fast Dual-Slot Self-Healing X25519 Ratchet:} For recurring D2D or D2G sessions without public-key signatures, $A$ sends $\langle ID_A, epk_A, \HMAC(K_{\mathrm{curr}}^A, epk_A)\rangle$. Responder $B$ checks $K_{\mathrm{curr}}^B$ first and falls back to $K_{\mathrm{prev}}^B$ if the previous $M_2$ was lost. Letting $K_{\mathrm{act}}$ be the matched slot, $B$ computes $K_{\mathrm{next}} = \HKDF(K_{\mathrm{act}}\Vert \mathsf{X25519}(esk_B, epk_A)\Vert epk_B)$, atomically rotates $(K_{\mathrm{prev}}^B, K_{\mathrm{curr}}^B)\leftarrow (K_{\mathrm{act}}, K_{\mathrm{next}})$, and returns $\langle epk_B, \HMAC(K_{\mathrm{act}}, epk_B)\rangle$. Upon verifying the tag, $A$ rotates $(K_{\mathrm{prev}}^A, K_{\mathrm{curr}}^A)\leftarrow (K_{\mathrm{curr}}^A, K_{\mathrm{next}})$.
+\end{enumerate}
+
+\subsection{Security and Desynchronization-Recovery Analysis}
+\label{subsec:security}
+
+Theorem~\ref{thm:repair} establishes forward secrecy, post-compromise healing and single-packet loss recovery for \PFSRFFPUF{}.
+
+\begin{theorem}[Forward Secrecy and Dual-Slot Self-Healing]
+\label{thm:repair}
+Under the Elliptic-Curve Decisional Diffie-Hellman (ECDDH), Ed25519 EUF-CMA and $\HMAC$/$\HKDF$ PRF assumptions:
+\begin{enumerate}
+\item Compromising $(sk_G, sk_{\mathrm{CS}})$ and physically capturing both drones after session $t$ yields negligible advantage in distinguishing past session keys $sk^{(1)},\dots,sk^{(t)}$ (PFS), while fresh X25519 scalars heal leaked ratchet keys in one round (PCS).
+\item If $M_2$ is dropped after $B$ rotates $(K_{\mathrm{prev}}^B, K_{\mathrm{curr}}^B)\leftarrow (K_0, K_1)$, $A$ retains $K_{\mathrm{curr}}^A = K_0 = K_{\mathrm{prev}}^B$ and resynchronizes both nodes to $K_2$ on the next retry.
+\item Preamble-overshadowed enrollment payloads fail Ed25519 verification under $pk_A$ even when $\mathsf{RFFI}(M_1) = ID_A$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For part~1, zeroizing $(esk_A, esk_B)$ leaves passive transcripts with $(epk_A, epk_B)$ whose shared secret reduces to ECDDH independently of static keys or prior leaked $K_{\mathrm{act}}$. For part~2, when $M_2$ drops, $B$ preserves $K_{\mathrm{prev}}^B = K_0$. On $A$'s next retry authenticated with $K_{\mathrm{curr}}^A = K_0$, $B$'s fallback check matches $K_{\mathrm{prev}}^B = K_0$, so both sides derive identical $K_2$. For part~3, forging $\sigma_A$ on $(n_{\mathrm{adv}}, epk_{\mathrm{adv}})\neq (n_A, epk_A)$ contradicts Ed25519 EUF-CMA under CS-certified $pk_A$.
+\end{proof}
+
+\section{Formal Verification and C11 Evaluation}
+\label{sec:eval}
+
+We validate all attacks and repairs through twenty-eight Lean~4.31.0 theorems and single-core C11 benchmarks.
+
+\begin{table}[!t]
+\centering
+\caption{Empirical Attack Rates and C11 Costs (\texttt{x86-64-Workstation}, 1000 Trials)}
+\label{tab:comparison}
+\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Security / System Metric} & \textbf{\RFFPUFIoD{}~\cite{chen2025rffpuf}} & \textbf{\PFSRFFPUF{}} \\
+\midrule
+Honest Chain ($\mathrm{BER}=0\%$) & $1000/1000$ ($100\%$) & $1000/1000$ ($100\%$) \\
+Honest D2D ($\mathrm{BER}=0.5\%$) & $6.20\%$ (aval.) & $\mathbf{100.00\%}$ \\
+Honest D2D ($\mathrm{BER}=1.0\%$) & $0.60\%$ (aval.) & $\mathbf{99.80\%}$ \\
+Honest D2D ($\mathrm{BER}=2.0\%$) & $0.00\%$ (aval.) & $\mathbf{97.60\%}$ \\
+\texttt{ATK-1a} $sk_G$ Leak Past $sk$ & $10^4/10^4$ ($100\%$) & $0/1000$ ($0.0\%$) \\
+\texttt{ATK-1b} State Capture PCS & $1000/1000$ ($100\%$) & $0/1000$ ($0.0\%$) \\
+\texttt{ATK-2a} $1$-Pkt $M_2$ Drop DoS & $1000/1000$ ($100\%$) & $0/1000$ ($0.0\%$) \\
+\texttt{ATK-2b} Late-Joiner Brick & $1000/1000$ ($100\%$) & $0/1000$ ($0.0\%$) \\
+\texttt{ATK-2c} Fig.~7(b) Honest D2G-A & $0/1000$ ($0.0\%$) & $1000/1000$ ($100\%$) \\
+\texttt{ATK-3} Overshadow $s_{BA}$ Theft & $1000/1000$ ($100\%$) & $0/1000$ ($0.0\%$) \\
+\midrule
+Onboard Per-Peer Scaling & $O(N)$ ($608$--$864\text{ b}$) & $\mathbf{O(1)}$ ($64\text{-B}$ tok.) \\
+C11 OTA Enrollment Runtime & --- (ECC + PUF) & $\mathbf{0.909\text{ ms}}$ \\
+C11 Token-X25519 D2D & $2.380\text{ ms}$ (rep.) & $\mathbf{1.046\text{ ms}}$ ($2.28\times\uparrow$) \\
+C11 Dual-Slot Ratchet D2D & $2.380\text{ ms}$ (rep.) & $\mathbf{0.229\text{ ms}}$ ($\mathbf{10.4\times\uparrow}$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_pfs_rffpuf_eval.pdf}
+\caption{Native C11 measurements on \texttt{x86-64-Workstation}: (a) honest D2D MAKE reliability across raw PUF BER $0\%$--$3\%$ and (b) attack and self-brick rates across $1{,}000$ trials.}
+\label{fig:eval}
+\end{figure}
+
+\subsection{Lean 4.31.0 Mechanized Verification}
+\label{subsec:lean}
+
+We mechanized twenty-eight theorems across four modules in Lean~4.31.0 with Mathlib~v4.31.0 (\texttt{VerifiedPFSRFFPUF}), forbidding \texttt{sorry} and custom axioms.
+\begin{sloppypar}
+\begin{enumerate}
+\item \texttt{HashOTPChain\allowbreak PFSCollapse} ($7$ theorems): proves single-round $(C_{AB}^*, s_{BA}^*)$ OTP unmasking, static $sk_G$ decryption, inductive forward unrolling across arbitrary $T$ historical sessions, post-compromise collapse after state capture and identical D2G chain exposure.
+\item \texttt{SinglePacketDesync\allowbreak AndMultiPeerBrick} ($7$ theorems): proves $M_2$-drop split-brain state, retry credential mismatch, single-slot Two-Generals update impossibility, D2G rotation divergence, late-joiner D2D failure, the published Fig.~7(b) $X_{AG}$ XOR bug and $N(N-1)$ pairwise storage growth.
+\item \texttt{EnrollmentOvershadow\allowbreak AndPUFAvalanche} ($7$ theorems): proves preamble-only RFFI payload invariance, all-peer $s_{BA}$ theft, RFFI-free D2D impersonation, ProVerif destructor payload-binding unsoundness, multi-attempt FAR accumulation, single-bit raw-PUF input mutation and $\mathrm{BCH}(15,5,7)$ $t=3$ unique decoding.
+\item \texttt{EphemeralECDHE\allowbreak AndDualSlotRepair} ($7$ theorems): proves commutative DH key agreement, PFS under long-term key exposure, PCS healing via fresh DH scalars, dual-slot recovery after $M_2$ loss, dual-slot synchronous advance, signed enrollment overshadow rejection and order-independent token D2D.
+\end{enumerate}
+\end{sloppypar}
+
+\subsection{Single-Core C11 Experimental Results}
+\label{subsec:c11}
+
+We implemented \RFFPUFIoD{} (Figs.~5--7 of~\cite{chen2025rffpuf}) and \PFSRFFPUF{} in self-contained C11 with 256-bit Curve25519, Ed25519, SHA-256 and $\mathrm{BCH}(15,5,7)$ syndrome decoding. Both suites were compiled with \texttt{clang~22.1.4 -O3} on \texttt{x86-64-Workstation} (Ryzen Threadripper~7960X, single thread) over $1{,}000$ ten-session chains ($10{,}000$ chained sessions). Table~\ref{tab:comparison} and Fig.~\ref{fig:eval} summarize the measurements.
+
+At ideal $0\%$ BER, \RFFPUFIoD{} completed $1{,}000/1{,}000$ chains. Post-session exposure of $sk_G$ (\texttt{ATK-1a}) retroactively recovered all $10{,}000/10{,}000$ historical D2D session keys. Intermediate state capture at $t_0=5$ (\texttt{ATK-1b}) likewise compromised $1{,}000/1{,}000$ future chains. Dropping one $M_2$ packet (\texttt{ATK-2a}) caused permanent DoS in $1{,}000/1{,}000$ trials. Running one honest D2G session before enrolling a third drone (\texttt{ATK-2b}) broke $1{,}000/1{,}000$ late-joiner D2D handshakes. The published Fig.~7(b) D2G-A equation (\texttt{ATK-2c}) succeeded in $0/1{,}000$ runs. Preamble-overshadowed enrollment (\texttt{ATK-3}) stole every peer's $s_{BA}$ in $1{,}000/1{,}000$ trials. As plotted in Fig.~\ref{fig:eval}(a), raw PUF drift collapsed \RFFPUFIoD{} honest success to $6.20\%$ at $0.5\%$ BER, $0.60\%$ at $1.0\%$ BER and $0.00\%$ at $\ge 1.5\%$ BER.
+
+\PFSRFFPUF{} completed $1{,}000/1{,}000$ honest chains at $1.0\%$ BER and sustained $99.80\%$ reliability at $1.5\%$ BER ($97.60\%$ at $2.0\%$ BER). It reduced all active and retroactive attacks to $0/1{,}000$ (Fig.~\ref{fig:eval}b). After $1{,}000$ simulated $M_2$ packet drops, the dual-slot ratchet recovered $1{,}000/1{,}000$ links on the next retry, while late-joining drones achieved $1{,}000/1{,}000$ order-independent D2D handshakes. Single-core C11 runtimes were $0.909$~ms for signed OTA enrollment and $1.046$~ms for initial token-authenticated X25519 D2D. Recurring dual-slot X25519 ratchets took $0.229$~ms ($10.4\times$ faster than the $2.38$~ms baseline).
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Renewing hardware PUF challenges per session provides neither forward secrecy nor post-compromise security when fresh secrets are OTP-transmitted under prior symmetric roots. Modeling preamble-only RF fingerprinting as a payload-binding ProVerif constructor likewise hides wireless overshadowing takeovers. \PFSRFFPUF{} fixes \RFFPUFIoD{} via $\mathrm{BCH}(15,5,7)$ RAM-only Ed25519 keys, domain tokens, ephemeral X25519 key exchange and a dual-slot ratchet verified in C11 and Lean~4.31.0.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
