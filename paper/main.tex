@@ -67,24 +67,24 @@ Authenticated key exchange, fuzzy extractor, Internet of Drones, physical unclon
   box/.style={draw=figNavy, rounded corners=3pt, thick, align=center, minimum height=0.88cm, inner sep=4.3pt},
   arr/.style={-{Stealth[length=2.2mm]}, thick}
 ]
-\node[font=\footnotesize\bfseries, text=figAmber] at (-4.35, 2.38) {(a) Hash-OTP Chain \& Preamble-RFFI Breaks in RFFPUF-IoD};
+\node[font=\footnotesize\bfseries, text=figAmber] at (-4.45, 2.38) {(a) Hash-OTP Chain \& Preamble-RFFI Breaks in RFFPUF-IoD};
 
-\node[box, fill=fillAmber, minimum width=3.40cm] (otpch) at (-6.25, 1.20) {Static $E_{BG}=\mathsf{Enc}(s_{BG},pk_G)$\\OTP $X_B^*=s_{BA}^*\oplus\mathcal{H}(s_{BA},2)$};
-\node[box, fill=fillAmber, minimum width=3.35cm] (rffibug) at (-2.30, 1.20) {Single-Slot $C_{BA}\leftarrow C_{BA}^*$\\Unsigned Preamble-RFFI $M_1$};
+\node[box, fill=fillAmber, minimum width=3.30cm] (otpch) at (-6.50, 1.20) {Static $E_{BG}=\mathsf{Enc}(s_{BG},pk_G)$\\OTP $X_B^*=s_{BA}^*\oplus\mathcal{H}(s_{BA},2)$};
+\node[box, fill=fillAmber, minimum width=3.30cm] (rffibug) at (-2.35, 1.20) {Single-Slot $C_{BA}\leftarrow C_{BA}^*$\\Unsigned Preamble-RFFI $M_1$};
 
-\node[box, fill=fillAmber, minimum width=3.40cm] (pfsbrk) at (-6.25, -0.48) {$sk_G$ Leak Unrolls $100\%$ Past $sk$\\State Capture Breaks Future PCS\\$0.6\%$ Success at $1\%$ PUF BER};
-\node[box, fill=fillAmber, minimum width=3.35cm] (dosbrk) at (-2.30, -0.48) {$1$-Packet $M_2$ Drop Permanent DoS\\Late-Joiner \& Fig.~7(b) Self-Brick\\Overshadow Steals All Peer $s_{BA}$};
+\node[box, fill=fillAmber, minimum width=3.30cm] (pfsbrk) at (-6.50, -0.48) {$sk_G$ Leak Unrolls Past $sk$\\State Capture Breaks PCS\\$0.6\%$ Succ.\ at $1\%$ PUF BER};
+\node[box, fill=fillAmber, minimum width=3.30cm] (dosbrk) at (-2.35, -0.48) {$1$-Pkt $M_2$ Drop Perm.\ DoS\\Late-Join \& Fig.~7(b) Brick\\Overshadow Steals Peer $s_{BA}$};
 
 \draw[arr, figAmber] (otpch.south) -- node[left, font=\scriptsize] {$\mathsf{Adv}=1$} (pfsbrk.north);
 \draw[arr, figAmber] (rffibug.south) -- node[right, font=\scriptsize] {$1\text{ pkt}$} (dosbrk.north);
 \draw[arr, figNavy] (otpch.south east) -- (dosbrk.north west);
 
-\node[font=\footnotesize\bfseries, text=figBlue] at (4.38, 2.38) {(b) Ephemeral X25519, BCH-PUF \& Dual-Slot Ratchet in PFS-RFFPUF};
+\node[font=\footnotesize\bfseries, text=figBlue] at (4.55, 2.38) {(b) Ephemeral X25519, BCH-PUF \& Dual-Slot Ratchet in PFS-RFFPUF};
 
-\node[box, fill=fillBlue, minimum width=3.40cm] (bchpuf) at (2.40, 1.20) {$28\times\mathrm{BCH}(15,5,7)$ ($t=3$)\\RAM-Only Ed25519 + CS Cert\\Signed Ephemeral Enrollment};
-\node[box, fill=fillBlue, minimum width=3.40cm] (dualslot) at (6.35, 1.20) {Stateless GSS Domain Token\\$2$-Pass Ephemeral X25519\\Dual-Slot $(K_{\mathrm{prev}},K_{\mathrm{curr}})$ Ratchet};
+\node[box, fill=fillBlue, minimum width=3.30cm] (bchpuf) at (2.55, 1.20) {$28\times\mathrm{BCH}(15,5,7)$ ($t=3$)\\RAM Ed25519 + CS Cert\\Signed Ephem.\ Enrollment};
+\node[box, fill=fillBlue, minimum width=3.30cm] (dualslot) at (6.55, 1.20) {Stateless Domain Token\\$2$-Pass Ephem.\ X25519\\Dual-Slot $(K_{\mathrm{prev}},K_{\mathrm{curr}})$};
 
-\node[box, fill=fillTeal, minimum width=7.35cm] (repbox) at (4.38, -0.48) {$0/1000$ PFS/DoS/Overshadow Attacks, $99.8\%$ Success at $1\%$ PUF BER ($28$ Lean~4 Proofs)\\$100\%$ Auto-Recovery After $M_2$ Loss, $0.229\text{ ms}$ Ratchet D2D ($10.4\times$ Faster)};
+\node[box, fill=fillTeal, minimum width=7.25cm] (repbox) at (4.55, -0.48) {$0/1000$ PFS/DoS/Overshadow Attacks, $99.8\%$ at $1\%$ BER ($28$ Lean~4 Proofs)\\$100\%$ Auto-Recovery After $M_2$ Loss, $0.229\text{ ms}$ Ratchet D2D ($10.4\times$ Faster)};
 
 \draw[arr, figBlue] (bchpuf.south) -- (bchpuf.south |- repbox.north);
 \draw[arr, figBlue] (dualslot.south) -- (dualslot.south |- repbox.north);
