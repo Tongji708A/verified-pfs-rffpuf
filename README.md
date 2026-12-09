@@ -1,5 +1,9 @@
 # Verified PFS-RFFPUF: Cryptanalysis of RFF-PUF Allied Cross-Domain Drone AKE (arXiv:2512.21827v1), Ephemeral X25519 Dual-Slot Ratchet Repair & Lean 4 Formalization [Preliminary Work]
 
+> [!WARNING]
+> **Status: unreviewed preliminary analysis.** This work has not been peer reviewed, and the original authors have not yet been contacted. The findings, attack models, and benchmark figures may contain errors or overstatements; the C11 baselines are mostly our own reimplementation of the original scheme, and the Lean proofs cover simplified algebraic models, not the full protocol. Corrections from the original authors and the community are welcome via GitHub issues.
+
+
 [![Lean CI](https://github.com/Tongji708A/verified-pfs-rffpuf/actions/workflows/lean_action_ci.yml/badge.svg?branch=main)](https://github.com/Tongji708A/verified-pfs-rffpuf/actions/workflows/lean_action_ci.yml)
 
 > [!WARNING]
